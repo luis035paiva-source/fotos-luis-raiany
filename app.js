@@ -210,6 +210,10 @@
         if (!ctx) throw new Error("Canvas indisponível");
         drawable.draw(ctx, targetW, targetH);
 
+        if (window.WeddingWatermark && typeof window.WeddingWatermark.stampCanvas === "function") {
+          await window.WeddingWatermark.stampCanvas(ctx, targetW, targetH, cfg.watermark);
+        }
+
         const dataUrl = canvas.toDataURL("image/jpeg", jpegQuality);
         const base64 = dataUrl.split(",")[1];
         if (!base64) throw new Error("Falha ao gerar JPEG");
@@ -696,6 +700,9 @@
   });
 
   (async function init() {
+    if (window.WeddingWatermark && typeof window.WeddingWatermark.preload === "function") {
+      window.WeddingWatermark.preload(cfg.watermark);
+    }
     deviceTag = await resolveDeviceTag();
     devicePill.textContent = `Dispositivo: ${deviceTag}`;
     if (!isEndpointConfigured()) {
