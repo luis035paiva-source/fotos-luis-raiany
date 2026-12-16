@@ -1,16 +1,24 @@
-# Ativação do Google Drive (1 minuto)
-
-A página e o QR Code já apontam para o link definitivo no GitHub Pages. Falta apenas publicar o conector do Google Apps Script na sua conta (`luis035paiva@gmail.com`) para liberar o envio direto para a pasta **Fotos dos Convidados**:
+# Ativação / Atualização do Google Drive (Apps Script)
 
 Pasta no Drive: https://drive.google.com/drive/folders/1iMUNrQC4rG39KImpBoBsF8KlPQ6_2T1s
 
-## Passo a passo
+> **Importante:** A pasta continua privada. Quando o álbum está ativo, cada foto recebe leitura pública somente via link direto para que os convidados possam ver e baixar pelo site sem acessar seu Drive.
 
-1. Acesse **https://script.google.com** logado em `luis035paiva@gmail.com` e clique em **Novo projeto**.
-2. Apague o conteúdo inicial e cole todo o código de [`Code.gs`](./Code.gs) (o ID da pasta já está preenchido).
-3. Clique em **Implantar** → **Nova implantação**.
-4. Em **Selecionar tipo**, clique na engrenagem e escolha **App da Web**:
+## Como atualizar a implantação existente (mantém a mesma URL `/exec` e o mesmo QR Code)
+
+1. Abra seu projeto em **https://script.google.com** logado em `luis035paiva@gmail.com`.
+2. Substitua todo o código pelo conteúdo atualizado de [`Code.gs`](./Code.gs) e salve (`Ctrl + S`).
+3. No canto superior direito, clique em **Implantar** → **Gerenciar implantações**.
+4. Clique no ícone de **lápis (Editar)** na implantação ativa.
+5. Em **Versão**, selecione **Nova versão** e clique em **Implantar**.
+
+Pronto! A URL `/exec` continua exatamente a mesma — não precisa mexer em `config.js` nem reimprimir o QR Code.
+
+## Primeira instalação (se for criar do zero)
+
+1. Acesse **https://script.google.com** → **Novo projeto**.
+2. Cole todo o código de [`Code.gs`](./Code.gs).
+3. Clique em **Implantar** → **Nova implantação** → engrenagem → **App da Web**:
    - **Executar como:** `Eu (luis035paiva@gmail.com)`
    - **Quem pode acessar:** `Qualquer pessoa`
-5. Clique em **Implantar**, autorize o acesso ao Google Drive quando solicitado e copie a URL gerada (termina em `/exec`).
-6. Cole essa URL em [`../config.js`](../config.js) no campo `endpointUrl` (ou envie a URL aqui no chat para eu atualizar e testar um upload real para você).
+4. Autorize o acesso ao Google Drive, copie a URL `/exec` e cole em [`../config.js`](../config.js) no campo `endpointUrl`.

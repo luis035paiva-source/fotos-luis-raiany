@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Luis &amp; Raiany — Fotos do Casamento</title>
-  <meta name="description" content="Compartilhe suas fotos do casamento de Luis &amp; Raiany — 19 de Dezembro de 2026." />
+  <meta name="description" content="Compartilhe e veja as fotos do casamento de Luis &amp; Raiany — 19 de Dezembro de 2026." />
   <link rel="icon" type="image/png" href="assets/logo-lr.png" />
   <link rel="apple-touch-icon" href="assets/logo-lr.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -16,61 +16,147 @@
   <div class="grain" aria-hidden="true"></div>
 
   <main class="shell">
-    <section class="card" aria-label="Envio de fotos do casamento">
+    <section class="card" aria-label="Fotos do casamento">
       <header class="hero">
         <img class="monogram" src="assets/logo-lr.png" alt="Monograma Luis e Raiany" width="84" height="84" />
         <p class="date-label">19 · 12 · 2026</p>
         <h1 class="couple-title">Luis &amp; Raiany</h1>
-        <p class="subtitle">Compartilhe seus registros do nosso grande dia</p>
+        <p class="subtitle">Compartilhe e veja os registros do nosso grande dia</p>
       </header>
 
-      <div class="actions">
-        <button id="btnCamera" class="btn btn--primary" type="button">
-          <svg class="btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
-            <circle cx="12" cy="13" r="3.5" />
-          </svg>
-          <span>Tirar foto</span>
+      <nav class="tabs" role="tablist" aria-label="Seções">
+        <button id="tabUpload" class="tab tab--active" type="button" role="tab" aria-selected="true" aria-controls="panelUpload">
+          Enviar fotos
         </button>
+        <button id="tabAlbum" class="tab" type="button" role="tab" aria-selected="false" aria-controls="panelAlbum">
+          <span>Álbum</span>
+          <span id="albumTabBadge" class="tab__badge" hidden>0</span>
+        </button>
+      </nav>
 
-        <button id="btnGallery" class="btn btn--secondary" type="button">
-          <svg class="btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-            <circle cx="8.5" cy="8.5" r="1.5" />
-            <path d="m21 15-5-5L5 21" />
-          </svg>
-          <span>Enviar foto</span>
-        </button>
+      <!-- ================= ABA: ENVIAR FOTOS ================= -->
+      <div id="panelUpload" class="tab-panel" role="tabpanel" aria-labelledby="tabUpload">
+        <div class="actions">
+          <button id="btnCamera" class="btn btn--primary" type="button">
+            <svg class="btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
+              <circle cx="12" cy="13" r="3.5" />
+            </svg>
+            <span>Tirar foto</span>
+          </button>
+
+          <button id="btnGallery" class="btn btn--secondary" type="button">
+            <svg class="btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+              <circle cx="8.5" cy="8.5" r="1.5" />
+              <path d="m21 15-5-5L5 21" />
+            </svg>
+            <span>Enviar foto</span>
+          </button>
+        </div>
+
+        <input id="inputCamera" type="file" accept="image/*" capture="environment" hidden />
+        <input id="inputGallery" type="file" accept="image/*" multiple hidden />
+
+        <div id="configNotice" class="notice notice--warn" hidden>
+          Envio temporariamente indisponível: configure a URL do Google Apps Script em <code>config.js</code>.
+        </div>
+
+        <section id="queueSection" class="queue" aria-live="polite" hidden>
+          <div class="queue__header">
+            <span id="queueSummary" class="queue__summary">0 fotos</span>
+            <span id="queueCount" class="queue__count">0%</span>
+          </div>
+          <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div id="progressFill" class="progress-fill"></div>
+          </div>
+
+          <div id="completionBanner" class="completion-banner" hidden>
+            Obrigado por eternizar esse momento com a gente!
+          </div>
+
+          <ul id="queueList" class="queue__list"></ul>
+        </section>
+
+        <footer class="card__footer">
+          <span class="device-pill" id="devicePill">Dispositivo: identificando...</span>
+        </footer>
       </div>
 
-      <input id="inputCamera" type="file" accept="image/*" capture="environment" hidden />
-      <input id="inputGallery" type="file" accept="image/*" multiple hidden />
+      <!-- ================= ABA: ÁLBUM ================= -->
+      <div id="panelAlbum" class="tab-panel" role="tabpanel" aria-labelledby="tabAlbum" hidden>
+        <div class="album-toolbar">
+          <span id="albumStatusText" class="album-status">Carregando fotos...</span>
+          <button id="btnRefreshAlbum" class="refresh-btn" type="button">
+            <svg class="refresh-btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+              <polyline points="21 3 21 9 15 9" />
+            </svg>
+            <span>Atualizar</span>
+          </button>
+        </div>
 
-      <div id="configNotice" class="notice notice--warn" hidden>
-        Envio temporariamente indisponível: configure a URL do Google Apps Script em <code>config.js</code>.
+        <div id="albumError" class="notice notice--warn" hidden></div>
+
+        <div id="albumLoading" class="album-grid" aria-hidden="true" hidden>
+          <div class="skeleton-tile"></div>
+          <div class="skeleton-tile"></div>
+          <div class="skeleton-tile"></div>
+          <div class="skeleton-tile"></div>
+          <div class="skeleton-tile"></div>
+          <div class="skeleton-tile"></div>
+        </div>
+
+        <div id="albumEmpty" class="album-empty" hidden>
+          <p class="album-empty__text">Ainda não há fotos no álbum. Que tal inaugurar com o primeiro clique?</p>
+          <button id="btnGoUpload" class="btn btn--primary" type="button">Enviar a primeira foto</button>
+        </div>
+
+        <div id="albumGrid" class="album-grid" hidden></div>
       </div>
-
-      <section id="queueSection" class="queue" aria-live="polite" hidden>
-        <div class="queue__header">
-          <span id="queueSummary" class="queue__summary">0 fotos</span>
-          <span id="queueCount" class="queue__count">0%</span>
-        </div>
-        <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-          <div id="progressFill" class="progress-fill"></div>
-        </div>
-
-        <div id="completionBanner" class="completion-banner" hidden>
-          Obrigado por eternizar esse momento com a gente!
-        </div>
-
-        <ul id="queueList" class="queue__list"></ul>
-      </section>
-
-      <footer class="card__footer">
-        <span class="device-pill" id="devicePill">Dispositivo: identificando...</span>
-      </footer>
     </section>
   </main>
+
+  <!-- ================= LIGHTBOX ================= -->
+  <div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-label="Visualizar foto" hidden>
+    <div class="lightbox__top">
+      <span id="lightboxCounter" class="lightbox__counter">1 / 1</span>
+      <button id="lightboxClose" class="lightbox__icon-btn" type="button" aria-label="Fechar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg>
+      </button>
+    </div>
+
+    <div class="lightbox__stage" id="lightboxStage">
+      <button id="lightboxPrev" class="lightbox__nav lightbox__nav--prev" type="button" aria-label="Foto anterior">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="15 18 9 12 15 6" />
+        </svg>
+      </button>
+
+      <img id="lightboxImg" class="lightbox__img" src="" alt="Foto do casamento" referrerpolicy="no-referrer" />
+
+      <button id="lightboxNext" class="lightbox__nav lightbox__nav--next" type="button" aria-label="Próxima foto">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="9 18 15 12 9 6" />
+        </svg>
+      </button>
+    </div>
+
+    <div class="lightbox__bottom">
+      <p id="lightboxMeta" class="lightbox__meta"></p>
+      <a id="lightboxDownload" class="btn btn--primary lightbox__download" href="#" download target="_blank" rel="noopener">
+        <svg class="btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+          <polyline points="7 10 12 15 17 10" />
+          <line x1="12" y1="15" x2="12" y2="3" />
+        </svg>
+        <span>Baixar foto</span>
+      </a>
+    </div>
+  </div>
 
   <script src="config.js"></script>
   <script src="app.js"></script>

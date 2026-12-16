@@ -4,6 +4,12 @@
   const jpegQuality = cfg.jpegQuality || 0.88;
   const maxRetries = typeof cfg.maxRetries === "number" ? cfg.maxRetries : 2;
 
+  const tabUpload = document.getElementById("tabUpload");
+  const tabAlbum = document.getElementById("tabAlbum");
+  const albumTabBadge = document.getElementById("albumTabBadge");
+  const panelUpload = document.getElementById("panelUpload");
+  const panelAlbum = document.getElementById("panelAlbum");
+
   const btnCamera = document.getElementById("btnCamera");
   const btnGallery = document.getElementById("btnGallery");
   const inputCamera = document.getElementById("inputCamera");
@@ -18,10 +24,36 @@
   const queueList = document.getElementById("queueList");
   const devicePill = document.getElementById("devicePill");
 
+  const albumStatusText = document.getElementById("albumStatusText");
+  const btnRefreshAlbum = document.getElementById("btnRefreshAlbum");
+  const albumError = document.getElementById("albumError");
+  const albumLoading = document.getElementById("albumLoading");
+  const albumEmpty = document.getElementById("albumEmpty");
+  const btnGoUpload = document.getElementById("btnGoUpload");
+  const albumGrid = document.getElementById("albumGrid");
+
+  const lightbox = document.getElementById("lightbox");
+  const lightboxStage = document.getElementById("lightboxStage");
+  const lightboxCounter = document.getElementById("lightboxCounter");
+  const lightboxClose = document.getElementById("lightboxClose");
+  const lightboxPrev = document.getElementById("lightboxPrev");
+  const lightboxNext = document.getElementById("lightboxNext");
+  const lightboxImg = document.getElementById("lightboxImg");
+  const lightboxMeta = document.getElementById("lightboxMeta");
+  const lightboxDownload = document.getElementById("lightboxDownload");
+
   const items = [];
   let isProcessing = false;
   let deviceTag = "Dispositivo";
   let uploadSeq = 0;
+
+  let activeTab = "upload";
+  let albumPhotos = [];
+  let albumLoadedOnce = false;
+  let albumDirty = false;
+  let albumLoadingNow = false;
+  let lightboxIndex = -1;
+  let touchStartX = null;
 
   function pad2(n) {
     return String(n).padStart(2, "0");
@@ -176,7 +208,7 @@
         canvas.height = targetH;
         const ctx = canvas.getContext("2d");
         if (!ctx) throw new Error("Canvas indisponível");
-        ctx.drawImage ? drawable.draw(ctx, targetW, targetH) : null;
+        drawable.draw(ctx, targetW, targetH);
 
         const dataUrl = canvas.toDataURL("image/jpeg", jpegQuality);
         const base64 = dataUrl.split(",")[1];
@@ -383,6 +415,10 @@
 
           next.status = "done";
           updateItemElement(next);
+          albumDirty = true;
+          if (activeTab === "album") {
+            loadAlbum({ nocache: true });
+          }
         } catch (err) {
           next.status = "error";
           next.errorMessage = err && err.message ? err.message : "Erro ao enviar";
@@ -417,6 +453,234 @@
     renderQueue();
     processQueue();
   }
+
+  /* ==================== ÁLBUM ==================== */
+  function formatPhotoMeta(photo) {
+    const parts = [];
+    if (photo.createdAt) {
+      const dt = new Date(photo.createdAt);
+      if (!Number.isNaN(dt.getTime())) {
+        const d = dt.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+        const t = dt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+        parts.push(`${d} às ${t}`);
+      }
+    }
+    const match = String(photo.name || "").match(/^\d{4}-\d{2}-\d{2}_\d{2}h\d{2}m\d{2}s_([^_]+)_\d+\./);
+    if (match && match[1]) {
+      parts.push(match[1]);
+    } else if (photo.name) {
+      parts.push(photo.name);
+    }
+    return parts.join(" · ");
+  }
+
+  function renderAlbumGrid() {
+    albumGrid.innerHTML = "";
+
+    if (albumPhotos.length === 0) {
+      albumGrid.hidden = true;
+      albumEmpty.hidden = false;
+      albumStatusText.textContent = "Nenhuma foto ainda";
+      albumTabBadge.hidden = true;
+      return;
+    }
+
+    albumEmpty.hidden = true;
+    albumGrid.hidden = false;
+    albumStatusText.textContent = `${albumPhotos.length} ${albumPhotos.length === 1 ? "foto" : "fotos"}`;
+    albumTabBadge.textContent = String(albumPhotos.length);
+    albumTabBadge.hidden = false;
+
+    const frag = document.createDocumentFragment();
+    albumPhotos.forEach((photo, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "album-tile";
+      btn.setAttribute("aria-label", `Abrir foto ${idx + 1}`);
+
+      const img = document.createElement("img");
+      img.loading = "lazy";
+      img.referrerPolicy = "no-referrer";
+      img.alt = photo.name || `Foto ${idx + 1}`;
+      img.src = photo.thumbUrl || `https://drive.google.com/thumbnail?id=${photo.id}&sz=w600`;
+      img.addEventListener("error", () => {
+        if (!img.dataset.fallbackTried && photo.id) {
+          img.dataset.fallbackTried = "1";
+          img.src = `https://lh3.googleusercontent.com/d/${photo.id}=w600`;
+        }
+      });
+
+      btn.appendChild(img);
+      btn.addEventListener("click", () => openLightbox(idx));
+      frag.appendChild(btn);
+    });
+    albumGrid.appendChild(frag);
+  }
+
+  async function loadAlbum(options) {
+    const opts = options || {};
+    if (albumLoadingNow) return;
+
+    if (!isEndpointConfigured()) {
+      albumError.hidden = false;
+      albumError.textContent = "Endpoint do Drive não configurado em config.js.";
+      albumStatusText.textContent = "Indisponível";
+      return;
+    }
+
+    albumLoadingNow = true;
+    albumError.hidden = true;
+    albumEmpty.hidden = true;
+    btnRefreshAlbum.disabled = true;
+    btnRefreshAlbum.classList.add("refresh-btn--spinning");
+
+    if (!albumLoadedOnce) {
+      albumLoading.hidden = false;
+      albumGrid.hidden = true;
+      albumStatusText.textContent = "Carregando fotos...";
+    }
+
+    try {
+      const endpoint = cfg.endpointUrl.trim();
+      const url = `${endpoint}?action=list${opts.nocache ? "&nocache=1" : ""}`;
+      const res = await fetch(url, { method: "GET", redirect: "follow" });
+      const text = await res.text();
+      let json = null;
+      try {
+        json = JSON.parse(text);
+      } catch (_) {
+        throw new Error("Resposta inválida do Google Apps Script.");
+      }
+
+      if (!json || !json.ok || !Array.isArray(json.photos)) {
+        if (json && json.ok && !Array.isArray(json.photos)) {
+          throw new Error("Atualize o Apps Script (Code.gs → Gerenciar implantações → Nova versão) para liberar o álbum.");
+        }
+        throw new Error((json && json.error) || "Não foi possível carregar o álbum.");
+      }
+
+      albumPhotos = json.photos;
+      albumLoadedOnce = true;
+      albumDirty = false;
+      renderAlbumGrid();
+    } catch (err) {
+      albumError.hidden = false;
+      albumError.textContent = err && err.message ? err.message : "Erro ao carregar álbum.";
+      if (!albumLoadedOnce) {
+        albumStatusText.textContent = "Erro ao carregar";
+      }
+    } finally {
+      albumLoadingNow = false;
+      albumLoading.hidden = true;
+      btnRefreshAlbum.disabled = false;
+      btnRefreshAlbum.classList.remove("refresh-btn--spinning");
+    }
+  }
+
+  function switchTab(tab) {
+    activeTab = tab;
+    const isAlbum = tab === "album";
+
+    tabUpload.classList.toggle("tab--active", !isAlbum);
+    tabUpload.setAttribute("aria-selected", String(!isAlbum));
+    tabAlbum.classList.toggle("tab--active", isAlbum);
+    tabAlbum.setAttribute("aria-selected", String(isAlbum));
+
+    panelUpload.hidden = isAlbum;
+    panelAlbum.hidden = !isAlbum;
+    document.body.classList.toggle("album-open", isAlbum);
+
+    if (isAlbum && (!albumLoadedOnce || albumDirty)) {
+      loadAlbum({ nocache: albumDirty });
+    }
+  }
+
+  /* ==================== LIGHTBOX ==================== */
+  function updateLightboxView() {
+    if (lightboxIndex < 0 || lightboxIndex >= albumPhotos.length) return;
+    const photo = albumPhotos[lightboxIndex];
+
+    lightboxCounter.textContent = `${lightboxIndex + 1} / ${albumPhotos.length}`;
+    lightboxMeta.textContent = formatPhotoMeta(photo);
+    lightboxPrev.hidden = albumPhotos.length <= 1;
+    lightboxNext.hidden = albumPhotos.length <= 1;
+
+    lightboxImg.dataset.fallbackTried = "";
+    lightboxImg.src = photo.viewUrl || `https://drive.google.com/thumbnail?id=${photo.id}&sz=w1600`;
+    lightboxImg.alt = photo.name || `Foto ${lightboxIndex + 1}`;
+
+    lightboxDownload.href = photo.downloadUrl || `https://drive.google.com/uc?export=download&id=${photo.id}`;
+    if (photo.name) {
+      lightboxDownload.setAttribute("download", photo.name);
+    } else {
+      lightboxDownload.removeAttribute("download");
+    }
+  }
+
+  function openLightbox(index) {
+    if (!albumPhotos[index]) return;
+    lightboxIndex = index;
+    updateLightboxView();
+    lightbox.hidden = false;
+    document.body.classList.add("lightbox-open");
+  }
+
+  function closeLightbox() {
+    lightbox.hidden = true;
+    document.body.classList.remove("lightbox-open");
+    lightboxIndex = -1;
+  }
+
+  function stepLightbox(delta) {
+    if (albumPhotos.length <= 1 || lightboxIndex < 0) return;
+    lightboxIndex = (lightboxIndex + delta + albumPhotos.length) % albumPhotos.length;
+    updateLightboxView();
+  }
+
+  lightboxImg.addEventListener("error", () => {
+    const photo = albumPhotos[lightboxIndex];
+    if (photo && photo.id && !lightboxImg.dataset.fallbackTried) {
+      lightboxImg.dataset.fallbackTried = "1";
+      lightboxImg.src = `https://lh3.googleusercontent.com/d/${photo.id}=w1600`;
+    }
+  });
+
+  lightboxClose.addEventListener("click", closeLightbox);
+  lightboxPrev.addEventListener("click", () => stepLightbox(-1));
+  lightboxNext.addEventListener("click", () => stepLightbox(1));
+
+  lightbox.addEventListener("click", (ev) => {
+    if (ev.target === lightbox || ev.target === lightboxStage) {
+      closeLightbox();
+    }
+  });
+
+  lightboxStage.addEventListener("touchstart", (ev) => {
+    if (ev.touches && ev.touches.length === 1) {
+      touchStartX = ev.touches[0].clientX;
+    }
+  }, { passive: true });
+
+  lightboxStage.addEventListener("touchend", (ev) => {
+    if (touchStartX === null || !ev.changedTouches || ev.changedTouches.length === 0) return;
+    const dx = ev.changedTouches[0].clientX - touchStartX;
+    touchStartX = null;
+    if (Math.abs(dx) >= 45) {
+      stepLightbox(dx < 0 ? 1 : -1);
+    }
+  }, { passive: true });
+
+  document.addEventListener("keydown", (ev) => {
+    if (lightbox.hidden) return;
+    if (ev.key === "Escape") closeLightbox();
+    else if (ev.key === "ArrowLeft") stepLightbox(-1);
+    else if (ev.key === "ArrowRight") stepLightbox(1);
+  });
+
+  tabUpload.addEventListener("click", () => switchTab("upload"));
+  tabAlbum.addEventListener("click", () => switchTab("album"));
+  btnGoUpload.addEventListener("click", () => switchTab("upload"));
+  btnRefreshAlbum.addEventListener("click", () => loadAlbum({ nocache: true }));
 
   btnCamera.addEventListener("click", () => inputCamera.click());
   btnGallery.addEventListener("click", () => inputGallery.click());
